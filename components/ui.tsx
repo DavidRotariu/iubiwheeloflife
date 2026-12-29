@@ -8,8 +8,8 @@ const never = () => () => {};
 export const useBrowser = <T extends string | number | boolean | null>(read: () => T, server: T) =>
   useSyncExternalStore(never, read, () => server);
 
-/** Key words in large headings only: the orange is too light for small text. */
-export const Hi = ({ children }: { children: ReactNode }) => <span className="text-accent">{children}</span>;
+/** Key words in large headings only: at smaller sizes the orange has too little contrast. */
+export const Hi = ({ children }: { children: ReactNode }) => <span className="text-accent-text">{children}</span>;
 
 export const Alert = ({ children }: { children: ReactNode }) =>
   children ? <p role="alert" className="border-l-4 border-ink py-1 pl-3 font-medium">{children}</p> : null;
@@ -80,11 +80,11 @@ export function ScoreInput({ label, tone, value, onChange }: {
   label: string; tone: string; value: number | null; onChange: (score: number) => void;
 }) {
   const name = useId();
-  const style = { '--tone': `var(--${tone})`, ...(tone === 'money' && { '--on-tone': '#fff' }) } as CSSProperties;
+  const style = { '--tone': `var(--${tone})`, ...((tone === 'money' || tone === 'joy') && { '--on-tone': '#fff' }) } as CSSProperties;
   return (
     <fieldset style={style}>
       <legend className="sr-only">{label}, from 1 to 10</legend>
-      <div className="grid grid-cols-5 gap-2">
+      <div className="grid grid-cols-5 gap-[8px]">
         {Array.from({ length: 10 }, (_, i) => i + 1).map((n) => (
           <label key={n} className="relative">
             <input type="radio" name={name} className="sr-only" checked={n === value} onChange={() => onChange(n)} />

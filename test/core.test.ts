@@ -1,10 +1,12 @@
+import { createHash } from 'node:crypto';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { keys } from '../lib/keys';
 import { entriesToSave } from '../lib/save';
-import { checkInInput, type CheckIn } from '../lib/schema';
+import { joyScoreAt } from '../lib/joy';
+import { checkInInput, checkInSchema, type CheckIn } from '../lib/schema';
 import { createSession, readAuthConfig, readSession, SESSION_SECONDS, userForPin } from '../lib/session';
 import { addWeeks, isEditableWeek, mondayOf, weekIdOf } from '../lib/week';
-import { AREAS, areaIndexAt, polar, scoreAt, WHEEL } from '../lib/wheel';
+import { AREAS, areaIndexAt, polar, scoreAt, slicePath, WHEEL } from '../lib/wheel';
 
 describe('weeks', () => {
   it('uses ISO weeks around New Year', () => {
@@ -69,6 +71,19 @@ describe('wheel', () => {
   });
 });
 
+describe('Joy', () => {
+  it('leaves the nine slices exactly as they were', () => {
+    const paths = AREAS.flatMap((_, i) => [1, 4, 7.3, 10].map((s) => slicePath(i, s))).join('|');
+    // Taken from the code before slicePath had a seed argument.
+    expect(createHash('sha256').update(paths).digest('hex')).toBe('fcee6249265a3a086a3dfefc98621f248305f39f557d0bf271d8252f2891848d');
+  });
+  it('scores a drag by its distance from the tip', () => {
+    for (let score = 1; score <= 10; score++) expect(joyScoreAt(...polar((score / 10) * WHEEL.plate, 180))).toBe(score);
+    expect(joyScoreAt(WHEEL.c, WHEEL.c)).toBe(1);
+    expect(joyScoreAt(WHEEL.c, 900)).toBe(10);
+  });
+});
+
 describe('keys', () => {
   afterEach(() => vi.unstubAllEnvs());
   it('uses the real prefix in production only', () => {
@@ -86,10 +101,10 @@ describe('saving', () => {
   const rating = { score: 5, note: '' };
   const areas = Object.fromEntries(AREAS.map((a) => [a.id, rating])) as CheckIn['areas'];
   const old: CheckIn = {
-    weekId: '2026-W50', feeling: rating, areas, createdAt: 'then', updatedAt: 'then',
+    weekId: '2026-W50', feeling: rating, areas, joy: null, createdAt: 'then', updatedAt: 'then',
     focus: [{ id, area: 'body', action: 'Run', outcome: 'done', outcomeNote: 'Nice' }],
   };
-  const input = { feeling: rating, areas, focus: [{ id, area: 'body' as const, action: 'Run twice' }] };
+  const input = { feeling: rating, areas, joy: rating, focus: [{ id, area: 'body' as const, action: 'Run twice' }] };
 
   it('keeps createdAt and an effort’s outcome when editing', () => {
     const saved = entriesToSave('2026-W50', input, old, null, 'now')['2026-W50'];
@@ -105,6 +120,15 @@ describe('saving', () => {
     expect(() => entriesToSave('2026-W50', next, null, old, 'now')).toThrow();
     expect(() => entriesToSave('2026-W52', next, null, null, 'now')).toThrow();
     expect(() => entriesToSave('2026-W52', next, null, { ...old, focus: [] }, 'now')).toThrow();
+  });
+  it('reads an old check-in without Joy, but does not save a new one without it', () => {
+    const before = { ...old, joy: undefined };
+    expect(checkInSchema.parse(before).joy).toBeNull();
+    expect(entriesToSave('2026-W50', input, checkInSchema.parse(before), null, 'now')['2026-W50'].joy).toEqual(rating);
+    for (const joy of [undefined, null, ...[0, 11, 5.5, '7', null].map((score) => ({ score, note: '' }))])
+      expect(checkInInput.safeParse({ ...input, joy }).success).toBe(false);
+    expect(checkInInput.safeParse({ ...input, focus: [{ id, area: 'joy', action: 'Dance' }] }).success).toBe(true);
+    expect(checkInInput.safeParse({ ...input, areas: { ...areas, joy: rating } }).success).toBe(false);
   });
   it('rejects incomplete and out-of-range input', () => {
     expect(checkInInput.safeParse(input).success).toBe(true);

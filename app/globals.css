@@ -3,6 +3,7 @@
 @custom-variant dark (&:where([data-theme=dark], [data-theme=dark] *));
 
 :root {
+  --kb: 0px; /* height of the on-screen keyboard, set by Keyboard.tsx */
   color-scheme: light;
   --bg: #faf8f6;
   --swoosh: #ece5e2;
@@ -12,7 +13,8 @@
   --muted: #645b54;
   --rule: #d9cfc9;
   --paper: #fffdfa;
-  --accent: #ff9864;
+  --accent: #ff9864; /* shapes only: too light for words on the page */
+  --accent-text: #d4571c; /* words of at least 24px, or 19px bold */
   --line: #fffdf8;
   --tear: rgb(255 255 255 / 0.22);
 
@@ -25,6 +27,7 @@
   --growth: #128da9;
   --money: #1a7489;
   --mission: #0ec3eb;
+  --joy: #1f8f66;
 
   --relationships: #fec734;
   --health: #fd898b;
@@ -34,6 +37,7 @@
   --line-relationships: #b87c00;
   --line-health: #d9484f;
   --line-work: #167f99;
+  --line-joy: #1f8f66;
 }
 
 [data-theme="dark"] {
@@ -58,6 +62,10 @@
   --growth: #1489a4;
   --money: #1a7489; /* already the darkest slice, so it is not dimmed */
   --mission: #0db2d7;
+  --joy: #1f8f66;
+
+  --accent-text: #ff9864;
+  --line-joy: #4fbf93;
 
   --line-relationships: var(--relationships);
   --line-health: var(--health);
@@ -72,9 +80,21 @@
   --color-rule: var(--rule);
   --color-paper: var(--paper);
   --color-accent: var(--accent);
+  --color-accent-text: var(--accent-text);
   --font-serif: var(--font-fraunces);
   --font-hand: var(--font-caveat);
   --font-sans: var(--font-figtree);
+}
+
+@utility px-safe {
+  padding-left: max(min(1.25rem, 6vw), env(safe-area-inset-left));
+  padding-right: max(min(1.25rem, 6vw), env(safe-area-inset-right));
+}
+
+/* For a bar inside px-safe that has to reach both edges of the screen. */
+@utility bleed-safe {
+  margin-left: calc(-1 * max(min(1.25rem, 6vw), env(safe-area-inset-left)));
+  margin-right: calc(-1 * max(min(1.25rem, 6vw), env(safe-area-inset-right)));
 }
 
 @layer base {
@@ -95,6 +115,10 @@
     font-variation-settings: "SOFT" 100, "WONK" 0;
     line-height: 1.15;
     text-wrap: balance;
+  }
+  /* On iPhones only: lets the text size chosen in Settings scale the whole app. */
+  @supports (font: -apple-system-body) and (-webkit-touch-callout: none) {
+    html { font: -apple-system-body; }
   }
   button, select, summary, label:has(input) {
     cursor: pointer;
@@ -122,6 +146,76 @@
 .wheel [role="slider"]:focus-visible .focus-ring {
   stroke: var(--ink);
 }
+.draggable {
+  cursor: grab;
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+.draggable:active { cursor: grabbing; }
+
+/* The wheel and Joy share one width, so that they are always drawn at the same scale. */
+.pair {
+  container-type: inline-size;
+  width: 100%;
+}
+.pair-inner {
+  --s: min(var(--w), 100cqw);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+.pair-inner > .wheel { width: var(--s); flex: none; }
+.pair-inner .joy-slice { width: calc(var(--s) * 190 / 600); }
+@media (min-width: 768px), (min-width: 640px) and (max-height: 500px) {
+  .pair-inner { flex-direction: row; justify-content: center; }
+  .with-joy {
+    --s: min(var(--w), 100cqw / 1.36);
+    gap: calc(var(--s) * 0.04);
+  }
+}
+.mini-joy { width: 1.42rem; }
+.mini-joy .joy-slice { width: 100%; }
+
+/* How wide the wheel may be in the check-in. On phones each step leaves room for its question and buttons. */
+.flow-wheel { --flow: min(20rem, max(9rem, 36dvh)); }
+.flow-wheel[data-step="complete"] { --flow: min(24rem, max(9rem, 50dvh)); }
+.flow-wheel[data-step="joy"], .flow-wheel[data-step="effort"] { --flow: min(17rem, max(9rem, (100dvh - 25.5rem) / 1.5)); }
+.flow-wheel[data-step="adjust"] { --flow: min(24rem, max(12rem, (100dvh - 18rem) / 1.5)); }
+@media (min-width: 768px), (min-width: 640px) and (max-height: 500px) {
+  .flow-wheel[data-step] { --flow: min(30rem, 100dvh - 10rem); }
+}
+/* The wheel goes beside the question where there is room. A phone on its side counts too. */
+@media (min-width: 768px), (min-width: 640px) and (max-height: 500px) {
+  .flow-body { flex-direction: row; align-items: center; gap: 2rem; }
+  .flow-wheel { width: 56%; }
+}
+@media (min-width: 640px) and (max-height: 500px) {
+  .flow-body { align-items: flex-start; padding-block: 0.5rem; }
+  .flow-body > :last-child > * + * { margin-top: 0.5rem; }
+  .flow-body h1 { font-size: 1.5rem; }
+  .flow-wheel { width: 50%; position: sticky; top: 0.5rem; }
+}
+.joy-grain {
+  position: absolute;
+  inset: 0;
+  background: url("/grain.png") 0 0 / 180px;
+  pointer-events: none;
+}
+.joy-slides { animation: joy-slides 0.6s cubic-bezier(0.2, 0.9, 0.3, 1.15) both; }
+.joy-lands { animation: joy-lands 0.9s 0.85s cubic-bezier(0.3, 0.8, 0.4, 1) both; }
+@keyframes joy-slides {
+  from { opacity: 0; transform: translate(var(--from-x, 0), var(--from-y, 60px)); }
+}
+@keyframes joy-lands {
+  0% { opacity: 0; transform: translateY(-46px) rotate(-14deg); }
+  45% { opacity: 1; transform: translateY(7px) rotate(7deg); }
+  70% { transform: translateY(-4px) rotate(-4deg); }
+  87% { transform: translateY(1px) rotate(1.5deg); }
+}
+@media (min-width: 768px), (min-width: 640px) and (max-height: 500px) { .joy-slides { --from-x: 70px; --from-y: 0; } }
+
 /* One static texture. It is its own layer, so dragging never repaints it. */
 .wheel-grain {
   position: absolute;
@@ -147,7 +241,7 @@
     color: var(--bg);
     transition: opacity 0.2s, background-color 0.2s;
   }
-  .btn:hover { opacity: 0.85; }
+  @media (hover: hover) { .btn:hover { opacity: 0.85; } }
   .btn:disabled { opacity: 0.55; cursor: default; }
   .btn-quiet {
     background: transparent;
@@ -206,8 +300,8 @@
     box-shadow: inset 0 0 0 1.5px color-mix(in oklab, var(--ink) 22%, transparent);
     transition: background-color 0.2s;
   }
-  .score:hover { box-shadow: inset 0 0 0 1.5px var(--ink); }
-  :checked + .score {
+  @media (hover: hover) { .score:hover { box-shadow: inset 0 0 0 1.5px var(--ink); } }
+  :checked + .score, :checked + .score:hover {
     background: var(--tone);
     color: var(--on-tone, #1c1a18);
     box-shadow: inset 0 0 0 3px var(--ink);
@@ -216,7 +310,8 @@
     margin: auto auto 0;
     width: 100%;
     max-width: 34rem;
-    max-height: 92dvh;
+    margin-bottom: var(--kb);
+    max-height: calc(92dvh - var(--kb));
     overscroll-behavior: contain;
     border-radius: 1.75rem 1.75rem 0 0;
     background: var(--bg);
@@ -241,5 +336,5 @@
 html:has(dialog[open]) { overflow: hidden; }
 
 @media (prefers-reduced-motion: reduce) {
-  *, ::before, ::after { transition-duration: 0s !important; animation-duration: 0s !important; }
+  *, ::before, ::after { transition: none !important; animation: none !important; }
 }

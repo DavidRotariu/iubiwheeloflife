@@ -1,5 +1,6 @@
+import { ALL_AREAS, ratingOf, type FocusArea } from './areas';
 import type { CheckIn } from './schema';
-import { AREAS, type AreaId } from './wheel';
+import { AREAS } from './wheel';
 import { addWeeks } from './week';
 
 export const GROUPS = [
@@ -26,7 +27,7 @@ export function weeksIn(range: Range, current: string, checkIns: CheckIn[]): str
 }
 
 /** One value per week, with null for a week without a check-in. */
-export function valuesFor(weeks: string[], checkIns: CheckIn[], pick: (c: CheckIn) => number): (number | null)[] {
+export function valuesFor(weeks: string[], checkIns: CheckIn[], pick: (c: CheckIn) => number | null): (number | null)[] {
   const byWeek = new Map(checkIns.map((c) => [c.weekId, c]));
   return weeks.map((week) => {
     const checkIn = byWeek.get(week);
@@ -44,15 +45,17 @@ export function observations(checkIns: CheckIn[], weeks: string[], whose: string
   const found: string[] = [];
   const ranged = checkIns.filter((c) => c.weekId >= weeks[0] && c.weekId <= weeks[weeks.length - 1]);
   if (ranged.length >= 2) {
-    const [from, to] = [ranged[0], ranged[ranged.length - 1]];
-    const moved = AREAS.map((a) => ({ a, from: from.areas[a.id].score, to: to.areas[a.id].score }))
-      .sort((x, y) => Math.abs(y.to - y.from) - Math.abs(x.to - x.from))[0];
+    // Weeks from before Joy existed have no Joy score, so it starts from its own first one.
+    const moved = ALL_AREAS.map((a) => {
+      const scores = ranged.flatMap((c) => ratingOf(c, a.id)?.score ?? []);
+      return { a, from: scores[0] ?? 0, to: scores.at(-1) ?? 0 };
+    }).sort((x, y) => Math.abs(y.to - y.from) - Math.abs(x.to - x.from))[0];
     if (Math.abs(moved.to - moved.from) >= 2)
       found.push(`${moved.a.label} has gone ${moved.to > moved.from ? 'up' : 'down'} from ${moved.from} to ${moved.to} across these weeks.`);
   }
   const lastThree = checkIns.slice(-3);
   if (lastThree.length === 3) {
-    const low = AREAS.filter((a) => lastThree.every((c) => c.areas[a.id].score <= 4)).map((a) => a.label);
+    const low = ALL_AREAS.filter((a) => lastThree.every((c) => (ratingOf(c, a.id)?.score ?? 10) <= 4)).map((a) => a.label);
     if (low.length)
       found.push(`${and(low)} ${low.length > 1 ? 'have' : 'has'} been at 4 or lower for ${whose} last three check-ins.`);
   }
@@ -67,9 +70,12 @@ export function observations(checkIns: CheckIn[], weeks: string[], whose: string
   return found.slice(0, 3);
 }
 
-export function compareCouple(a: CheckIn, b: CheckIn): { close: AreaId[]; talk: AreaId[] } {
+export function compareCouple(a: CheckIn, b: CheckIn): { close: FocusArea[]; talk: FocusArea[] } {
   const pick = (test: (x: number, y: number) => boolean) =>
-    AREAS.filter(({ id }) => test(a.areas[id].score, b.areas[id].score)).map(({ id }) => id);
+    ALL_AREAS.filter(({ id }) => {
+      const [x, y] = [ratingOf(a, id), ratingOf(b, id)];
+      return x !== null && y !== null && test(x.score, y.score);
+    }).map(({ id }) => id);
   return {
     close: pick((x, y) => Math.abs(x - y) <= 1 && x >= 7 && y >= 7),
     talk: pick((x, y) => Math.abs(x - y) >= 3 || (x <= 5 && y <= 5)),

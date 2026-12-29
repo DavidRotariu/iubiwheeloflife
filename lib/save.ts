@@ -14,6 +14,7 @@ export function entriesToSave(
     weekId,
     feeling: input.feeling,
     areas: input.areas,
+    joy: input.joy,
     focus: input.focus.map((item) => {
       const old = existing?.focus.find((f) => f.id === item.id);
       return { ...item, outcome: old?.outcome ?? null, outcomeNote: old?.outcomeNote ?? '' };

@@ -3,13 +3,14 @@
 import { useEffect, useRef, useState } from 'react';
 import { weekStart } from '@/lib/text';
 
-export type Series = { label: string; color: string; values: (number | null)[]; mark?: 'circle' | 'square' | 'diamond' | 'triangle' };
+export type Series = { label: string; color: string; values: (number | null)[]; mark?: 'circle' | 'square' | 'diamond' | 'triangle' | 'down' };
 
 const MARKS = {
   circle: 'M-4 0a4 4 0 1 0 8 0a4 4 0 1 0-8 0Z',
   square: 'M-4-4h8v8h-8Z',
   diamond: 'M0-5.5 5.5 0 0 5.5-5.5 0Z',
   triangle: 'M0-5.5 5 4h-10Z',
+  down: 'M0 5.5 5-4h-10Z',
 };
 
 /** Draws in real pixels, so text and lines keep their size on every screen. */

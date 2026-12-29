@@ -10,10 +10,12 @@ import { Hi, useBrowser } from './ui';
 import { Wheel } from './Wheel';
 
 /** Before this week's check-in. */
-export function Before({ user, week, lastWeek, effort }: {
-  user: UserId; week: string; lastWeek: string | null; effort: FocusItem[];
+export function Before({ user, week, lastWeek, offerLast, effort }: {
+  user: UserId; week: string; lastWeek: string; offerLast: boolean; effort: FocusItem[];
 }) {
   const started = useBrowser(() => readDraft(user, week) !== null, false);
+  // A check-in that was left open when the week ended stays with its own week.
+  const lastStarted = useBrowser(() => readDraft(user, lastWeek) !== null, false);
   return (
     <div className="flex flex-col items-center gap-6 md:min-h-[75dvh] md:flex-row md:gap-16">
       <Wheel scores={{}} name="This week" className="w-full max-w-[min(27rem,50dvh)] shrink-0 md:w-[48%] md:max-w-[31rem]" />
@@ -26,7 +28,11 @@ export function Before({ user, week, lastWeek, effort }: {
           <Link href={`/check-in/${week}${started ? '?continue=1' : ''}`} className="btn w-full max-w-xs">
             {started ? 'Continue check-in' : 'Start check-in'}
           </Link>
-          {lastWeek && <Link href={`/check-in/${lastWeek}`} className="btn-text">Fill in last week</Link>}
+          {lastStarted ? (
+            <Link href={`/check-in/${lastWeek}?continue=1`} className="btn-text">Continue last week’s check-in</Link>
+          ) : (
+            offerLast && <Link href={`/check-in/${lastWeek}`} className="btn-text">Fill in last week</Link>
+          )}
         </div>
         {effort.length > 0 && <EffortList title="This week’s effort" items={effort} />}
       </div>

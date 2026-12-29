@@ -54,7 +54,7 @@ export function Nav({ user }: { user: UserId }) {
   }
 
   return (
-    <header className="mx-auto flex max-w-5xl items-center justify-between px-5 pt-[max(0.75rem,env(safe-area-inset-top))]">
+    <header className="mx-auto flex max-w-5xl items-center justify-between px-safe pt-[max(0.75rem,env(safe-area-inset-top))]">
       <p className="serif text-xl">Our Wheel</p>
       <nav
         aria-label="Main"

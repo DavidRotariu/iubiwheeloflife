@@ -2,23 +2,25 @@
 
 import Link from 'next/link';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { clearDraft, problem, readDraft, send, writeDraft } from '@/lib/browser';
+import { ALL_AREAS, ratingOf, type FocusArea } from '@/lib/areas';
+import { clearDraft, newId, problem, readDraft, send, writeDraft } from '@/lib/browser';
 import type { CheckIn, CheckInInput, FocusItem } from '@/lib/schema';
 import type { UserId } from '@/lib/session';
 import { areaLabel, NAMES, OUTCOMES, QUESTIONS, weekRange } from '@/lib/text';
-import { addWeeks } from '@/lib/week';
+import { addWeeks, weekIdOf } from '@/lib/week';
 import { AREAS, type AreaId } from '@/lib/wheel';
 import { Alert, Choice, Hi, Modal, Note, ScoreInput, useBrowser } from './ui';
-import { Wheel, type Scores } from './Wheel';
+import { WheelAndJoy, type Scores } from './Wheel';
 
 type Rating = { score: number | null; note: string };
 type Outcome = NonNullable<FocusItem['outcome']>;
-type Step = 'review' | 'feeling' | AreaId | 'adjust' | 'effort';
+type Step = 'review' | 'feeling' | AreaId | 'complete' | 'joy' | 'adjust' | 'effort';
 type Draft = {
   step: Step;
   feeling: Rating;
   areas: Record<AreaId, Rating>;
-  focus: { id: string; area: AreaId; action: string }[];
+  joy: Rating;
+  focus: { id: string; area: FocusArea; action: string }[];
   review: Record<string, { outcome: Outcome; outcomeNote: string }>;
 };
 type Props = {
@@ -26,10 +28,11 @@ type Props = {
 };
 
 const OUTCOME_OPTIONS = Object.entries(OUTCOMES) as [Outcome, string][];
-const EXAMPLES: Record<AreaId, string> = {
+const EXAMPLES: Record<FocusArea, string> = {
   friends: 'Call Andrei on Wednesday', family: 'Have lunch with my parents on Sunday', romantic: 'Plan a phone-free evening',
   heart: 'Write three lines before bed', mind: 'One hour without my phone each evening', body: 'Walk 30 minutes on Tuesday and Thursday',
   growth: 'Read one chapter on Saturday', money: 'Look through this month’s spending', mission: 'Block two hours for the work I care about',
+  joy: 'Play tennis on Saturday, just for fun',
 };
 
 function blank(existing: CheckIn | null, step: Step): Draft {
@@ -37,6 +40,7 @@ function blank(existing: CheckIn | null, step: Step): Draft {
     step,
     feeling: existing?.feeling ?? { score: null, note: '' },
     areas: existing?.areas ?? (Object.fromEntries(AREAS.map((a) => [a.id, { score: null, note: '' }])) as Record<AreaId, Rating>),
+    joy: existing?.joy ?? { score: null, note: '' },
     focus: existing?.focus.map(({ id, area, action }) => ({ id, area, action })) ?? [],
     review: {},
   };
@@ -47,10 +51,22 @@ function stored(user: UserId, weekId: string, steps: Step[], empty: Draft): Draf
   try {
     const draft = JSON.parse(readDraft(user, weekId) ?? 'null') as Draft | null;
     if (!draft?.areas || !AREAS.every((a) => draft.areas[a.id])) return null;
+    // `empty` fills in what a draft from an older version of the app does not have, such as Joy.
     return { ...empty, ...draft, step: steps.includes(draft.step) ? draft.step : steps[0] };
   } catch {
     return null;
   }
+}
+
+/** True once the week this check-in was opened in is over, for example after coming back to the app on Monday. */
+function useWeekPassed(weekId: string, current: string) {
+  const [passed, setPassed] = useState(false);
+  useEffect(() => {
+    const check = () => setPassed(weekId === current && weekIdOf() > weekId);
+    document.addEventListener('visibilitychange', check);
+    return () => document.removeEventListener('visibilitychange', check);
+  }, [weekId, current]);
+  return passed;
 }
 
 /** Drafts live in the browser, so the flow only starts once the page is live. */
@@ -62,7 +78,7 @@ function Start(props: Props) {
   const { user, weekId, existing, earlier, resume } = props;
   // Fixed when the flow opens, so that a refresh in the background cannot change the steps.
   const [toReview] = useState(() => earlier?.focus.filter((f) => f.outcome === null) ?? []);
-  const steps: Step[] = [...(toReview.length ? (['review'] as const) : []), 'feeling', ...AREAS.map((a) => a.id), 'adjust', 'effort'];
+  const steps: Step[] = [...(toReview.length ? (['review'] as const) : []), 'feeling', ...AREAS.map((a) => a.id), 'complete', 'joy', 'adjust', 'effort'];
   const empty = blank(existing, steps[0]);
   const [found] = useState(() => stored(user, weekId, steps, empty));
   const [begin, setBegin] = useState<Draft | null>(found ? (resume ? found : null) : empty);
@@ -77,21 +93,30 @@ function Start(props: Props) {
       <button className="btn-text justify-center" onClick={() => { clearDraft(user, weekId); setBegin(empty); }}>
         {existing ? 'Discard it and use the saved one' : 'Start over'}
       </button>
+      <Link href="/" className="btn-text justify-center">Not now</Link>
     </main>
   );
 }
 
-function Flow({ user, weekId, current, earlier, steps, toReview, initial }: Props & {
+function Flow({ user, weekId, current, existing, earlier, steps, toReview, initial }: Props & {
   steps: Step[]; toReview: FocusItem[]; initial: Draft;
 }) {
   const [draft, setDraft] = useState(initial);
-  const [editing, setEditing] = useState<AreaId | null>(null);
+  const [editing, setEditing] = useState<FocusArea | null>(null);
+  // Set when a missing score was opened from further on, so that Next returns there.
+  const [returnTo, setReturnTo] = useState<Step | null>(null);
+  const [loggedOut, setLoggedOut] = useState(false);
+  // Fixed, because saving gives it a score.
+  const [beforeJoy] = useState(existing !== null && existing.joy === null);
+  const newWeek = useWeekPassed(weekId, current);
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
   const [message, setMessage] = useState('');
   const [failed, setFailed] = useState(false);
   const heading = useRef<HTMLHeadingElement>(null);
-  const { step, feeling, areas, focus, review } = draft;
+  const { step, feeling, areas, joy, focus, review } = draft;
+  const rating = (area: FocusArea) => (area === 'joy' ? joy : areas[area]);
+  const empty = AREAS.filter((a) => areas[a.id].score === null);
   const index = steps.indexOf(step);
   const scores: Scores = Object.fromEntries(AREAS.map((a) => [a.id, areas[a.id].score]));
 
@@ -108,17 +133,21 @@ function Flow({ user, weekId, current, earlier, steps, toReview, initial }: Prop
     setDraft(next);
     writeDraft(user, weekId, next);
   }
-  function go(to: Step, why = '') {
+  function go(to: Step, why = '', back: Step | null = null) {
     setMessage(why);
     setFailed(false);
+    setReturnTo(back);
     change({ step: to });
   }
-  const rate = (area: AreaId, patch: Partial<Rating>) => change({ areas: { ...areas, [area]: { ...areas[area], ...patch } } });
+  function rate(area: FocusArea, patch: Partial<Rating>) {
+    const next = { ...rating(area), ...patch };
+    change(area === 'joy' ? { joy: next } : { areas: { ...areas, [area]: next } });
+  }
 
   async function save() {
-    if (feeling.score === null) return go('feeling', 'This one still needs a score.');
-    const missing = AREAS.find((a) => areas[a.id].score === null);
-    if (missing) return go(missing.id, 'This one still needs a score.');
+    if (feeling.score === null) return go('feeling', 'This one still needs a score.', 'effort');
+    const missing = ALL_AREAS.find((a) => rating(a.id).score === null);
+    if (missing) return go(missing.id, 'This one still needs a score.', 'effort');
     const unwritten = focus.find((f) => !f.action.trim());
     if (unwritten) {
       document.getElementById(unwritten.id)?.focus();
@@ -127,7 +156,7 @@ function Flow({ user, weekId, current, earlier, steps, toReview, initial }: Prop
 
     const outcomes = toReview.filter((f) => review[f.id]).map((f) => ({ id: f.id, ...review[f.id] }));
     const body = {
-      feeling, areas, focus,
+      feeling, areas, joy, focus,
       ...(earlier && outcomes.length && { previousFocus: { weekId: earlier.weekId, outcomes } }),
     } as CheckInInput;
     setSaving(true);
@@ -135,6 +164,7 @@ function Flow({ user, weekId, current, earlier, steps, toReview, initial }: Prop
     const result = await send('PUT', `/api/checkins/${weekId}`, body);
     setSaving(false);
     setFailed(!result.ok);
+    setLoggedOut(result.status === 401);
     if (!result.ok) return setMessage(`${problem(result)} Everything you wrote is still here.`);
     clearDraft(user, weekId);
     setSaved(true);
@@ -143,17 +173,17 @@ function Flow({ user, weekId, current, earlier, steps, toReview, initial }: Prop
   if (saved)
     return (
       <main className="mx-auto flex min-h-dvh max-w-5xl flex-col items-center justify-center gap-8 px-5 py-8">
-        <Wheel key="saved" grow scores={scores} name="Your finished wheel" className="w-full max-w-[min(34rem,62dvh)]" />
+        <WheelAndJoy key="saved" grow scores={scores} joy={{ score: joy.score }} arrive="joy-lands" name="Your finished wheel" width="min(32rem, (100dvh - 15rem) / 1.5)" />
         <h1 ref={heading} tabIndex={-1} className="text-center text-5xl outline-none">All <Hi>done</Hi>, {NAMES[user]}</h1>
         <Link className="btn w-full max-w-xs" replace href={weekId === current ? '/' : `/week/${user}/${weekId}`}>See the week</Link>
       </main>
     );
 
   const title = (children: ReactNode) => (
-    <h1 ref={heading} tabIndex={-1} className="text-[1.75rem] outline-none md:text-5xl">{children}</h1>
+    <h1 ref={heading} tabIndex={-1} className="text-[1.75rem] outline-none md:text-[2.6rem]">{children}</h1>
   );
-  const before = (score: number | undefined, chosen: number | null) =>
-    earlier && score !== undefined && chosen !== null ? (
+  const before = (score: number | undefined | null, chosen: number | null) =>
+    earlier && score && chosen !== null ? (
       <p className="text-muted" aria-live="polite">
         {earlier.weekId === addWeeks(weekId, -1) ? 'The week before' : `Last time, ${weekRange(earlier.weekId)}`}: {score}
       </p>
@@ -202,8 +232,8 @@ function Flow({ user, weekId, current, earlier, steps, toReview, initial }: Prop
     );
   } else if (step === 'effort') {
     skippable = false;
-    const sorted = [...AREAS].sort((a, b) => (areas[a.id].score ?? 11) - (areas[b.id].score ?? 11));
-    const chip = ({ id, label }: (typeof AREAS)[number]) => {
+    const sorted = [...ALL_AREAS].sort((a, b) => (rating(a.id).score ?? 11) - (rating(b.id).score ?? 11));
+    const chip = ({ id, label }: (typeof ALL_AREAS)[number]) => {
       const chosen = focus.some((f) => f.area === id);
       return (
         <label key={id} className={`relative ${!chosen && focus.length >= 2 ? 'opacity-55' : ''}`}>
@@ -212,12 +242,12 @@ function Flow({ user, weekId, current, earlier, steps, toReview, initial }: Prop
             onChange={() => {
               setMessage('');
               if (chosen) return change({ focus: focus.filter((f) => f.area !== id) });
-              const item = { id: crypto.randomUUID(), area: id, action: '' };
+              const item = { id: newId(), area: id, action: '' };
               change({ focus: [...focus, item] });
               requestAnimationFrame(() => document.getElementById(item.id)?.scrollIntoView({ block: 'center' }));
             }}
           />
-          <span className="pill">{label}{areas[id].score !== null && <span className="ml-1.5 font-normal">{areas[id].score}</span>}</span>
+          <span className="pill">{label}{rating(id).score !== null && <span className="ml-1.5 font-normal">{rating(id).score}</span>}</span>
         </label>
       );
     };
@@ -244,15 +274,33 @@ function Flow({ user, weekId, current, earlier, steps, toReview, initial }: Prop
         ))}
       </>
     );
+  } else if (step === 'complete') {
+    content = empty.length === 0 ? (
+      <>
+        {title(<>That’s the <Hi>wheel</Hi>. One slice left.</>)}
+        <p>The last one is just for you.</p>
+      </>
+    ) : (
+      <>
+        {title(<>Some slices are still <Hi>empty</Hi></>)}
+        <p>You can fill them in now, or go on and come back before you save.</p>
+        <div className="flex flex-wrap gap-2">
+          {empty.map((a) => <button key={a.id} type="button" className="pill" onClick={() => go(a.id, '', 'complete')}>{a.label}</button>)}
+        </div>
+      </>
+    );
   } else {
     const [lead, key] = QUESTIONS[step];
-    skippable = areas[step].score === null;
+    const { score, note } = rating(step);
+    skippable = score === null;
     content = (
       <>
         {title(<>{lead} <Hi>{key}</Hi>?</>)}
-        <ScoreInput key={step} label={areaLabel(step)} tone={step} value={areas[step].score} onChange={(score) => { setMessage(''); rate(step, { score }); }} />
-        {before(earlier?.areas[step].score, areas[step].score)}
-        <Note key={`${step}-note`} label="Why this score?" value={areas[step].note} onChange={(note) => rate(step, { note })} />
+        {step === 'joy' && <p>Fun, play, rest, and things you did just because.</p>}
+        {step === 'joy' && beforeJoy && <p>Remember that week as best you can.</p>}
+        <ScoreInput key={step} label={areaLabel(step)} tone={step} value={score} onChange={(next) => { setMessage(''); rate(step, { score: next }); }} />
+        {before(earlier && ratingOf(earlier, step)?.score, score)}
+        <Note key={`${step}-note`} label={step === 'joy' ? 'What brought you joy?' : 'Why this score?'} value={note} onChange={(next) => rate(step, { note: next })} />
       </>
     );
   }
@@ -260,7 +308,7 @@ function Flow({ user, weekId, current, earlier, steps, toReview, initial }: Prop
   const adjusting = step === 'adjust';
   const last = step === 'effort';
   return (
-    <main className="mx-auto flex min-h-dvh max-w-5xl flex-col px-5 pt-[max(0.5rem,env(safe-area-inset-top))]">
+    <main className="mx-auto flex min-h-dvh max-w-5xl flex-col px-safe pt-[max(0.5rem,env(safe-area-inset-top))]">
       <header className="flex items-center gap-4">
         <div className="flex-1">
           <p className="text-muted">{weekRange(weekId)}</p>
@@ -273,19 +321,25 @@ function Flow({ user, weekId, current, earlier, steps, toReview, initial }: Prop
         </div>
         <Link href="/" className="btn-text">Leave</Link>
       </header>
+      {newWeek && <p role="status" className="mt-3 border-l-4 border-accent pl-3">A new week has started. This check-in is still for {weekRange(weekId)}.</p>}
 
-      <div className="flex flex-1 flex-col gap-4 py-4 md:flex-row md:items-center md:gap-14">
-        <Wheel
-          scores={scores}
-          current={AREAS.some((a) => a.id === step) ? (step as AreaId) : undefined}
-          adjust={adjusting ? { onScore: (area, score) => rate(area, { score }), onOpen: setEditing } : undefined}
-          className={`mx-auto w-full shrink-0 md:w-[48%] md:max-w-[30rem] ${adjusting ? 'max-w-[min(34rem,60dvh)]' : 'max-w-[min(20rem,36dvh)]'}`}
-        />
+      <div className="flow-body flex flex-1 flex-col gap-4 py-4">
+        <div className="flow-wheel shrink-0" data-step={step}>
+          <WheelAndJoy
+            scores={scores}
+            width="var(--flow)"
+            current={AREAS.find((a) => a.id === step)?.id}
+            joy={index >= steps.indexOf('joy') ? { score: joy.score } : undefined}
+            arrive="joy-slides"
+            adjust={adjusting ? { onScore: (area, score) => rate(area, { score }), onOpen: setEditing } : undefined}
+          />
+        </div>
         <div className="min-w-0 flex-1 space-y-4 md:space-y-6">{content}</div>
       </div>
 
-      <footer className="sticky bottom-0 z-10 -mx-5 space-y-3 bg-bg px-5 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))]">
+      <footer className="bleed-safe px-safe sticky bottom-(--kb) z-10 space-y-3 bg-bg pt-3 pb-[max(1rem,env(safe-area-inset-bottom))]">
         <Alert>{message}</Alert>
+        {loggedOut && <Link href={`/login?week=${weekId}`} className="btn-text">Log in again</Link>}
         <div className="flex gap-3">
           {index > 0 && <button type="button" className="btn btn-quiet" onClick={() => go(steps[index - 1])}>Back</button>}
           {last ? (
@@ -293,8 +347,8 @@ function Flow({ user, weekId, current, earlier, steps, toReview, initial }: Prop
               {saving ? 'Saving…' : failed ? 'Try again' : focus.length ? 'Save check-in' : 'Save without an effort'}
             </button>
           ) : (
-            <button type="button" className={`btn flex-1 ${skippable ? 'btn-quiet' : ''}`} onClick={() => go(steps[index + 1])}>
-              {skippable ? 'Skip for now' : 'Next'}
+            <button type="button" className={`btn flex-1 ${skippable ? 'btn-quiet' : ''}`} onClick={() => go(returnTo ?? steps[index + 1])}>
+              {step === 'complete' ? (empty.length ? 'Continue to Joy' : 'The last slice') : skippable ? 'Skip for now' : 'Next'}
             </button>
           )}
         </div>
@@ -303,8 +357,8 @@ function Flow({ user, weekId, current, earlier, steps, toReview, initial }: Prop
       {editing && (
         <Modal title={areaLabel(editing)} onClose={() => setEditing(null)}>
           <div className="space-y-4">
-            <ScoreInput label={areaLabel(editing)} tone={editing} value={areas[editing].score} onChange={(score) => rate(editing, { score })} />
-            <Note label="Why this score?" value={areas[editing].note} onChange={(note) => rate(editing, { note })} />
+            <ScoreInput label={areaLabel(editing)} tone={editing} value={rating(editing).score} onChange={(score) => rate(editing, { score })} />
+            <Note label={editing === 'joy' ? 'What brought you joy?' : 'Why this score?'} value={rating(editing).note} onChange={(note) => rate(editing, { note })} />
           </div>
         </Modal>
       )}

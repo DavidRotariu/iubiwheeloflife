@@ -2,10 +2,10 @@
 
 import { useRouter } from 'next/navigation';
 import { useState, type FormEvent } from 'react';
+import { ALL_AREAS, type FocusArea } from '@/lib/areas';
 import { problem, send } from '@/lib/browser';
 import type { SharedGoal } from '@/lib/schema';
 import { areaLabel, NAMES } from '@/lib/text';
-import { AREAS, type AreaId } from '@/lib/wheel';
 import { Alert, DeleteDialog, Modal, Note } from './ui';
 
 export function Goals({ goals }: { goals: SharedGoal[] }) {
@@ -74,7 +74,7 @@ export function Goals({ goals }: { goals: SharedGoal[] }) {
 
 function GoalForm({ goal, onClose, onSaved }: { goal: SharedGoal | null; onClose: () => void; onSaved: () => void }) {
   const [title, setTitle] = useState(goal?.title ?? '');
-  const [area, setArea] = useState<AreaId | ''>(goal?.area ?? '');
+  const [area, setArea] = useState<FocusArea | ''>(goal?.area ?? '');
   const [why, setWhy] = useState(goal?.why ?? '');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -96,9 +96,9 @@ function GoalForm({ goal, onClose, onSaved }: { goal: SharedGoal | null; onClose
         </label>
         <label className="block">
           <span className="mb-1.5 block font-medium">Area <span className="font-normal text-muted">Optional</span></span>
-          <select className="field" value={area} onChange={(e) => setArea(e.target.value as AreaId | '')}>
+          <select className="field" value={area} onChange={(e) => setArea(e.target.value as FocusArea | '')}>
             <option value="">No area</option>
-            {AREAS.map((a) => <option key={a.id} value={a.id}>{a.label}</option>)}
+            {ALL_AREAS.map((a) => <option key={a.id} value={a.id}>{a.label}</option>)}
           </select>
         </label>
         <Note label="Why does it matter?" max={300} value={why} onChange={setWhy} />

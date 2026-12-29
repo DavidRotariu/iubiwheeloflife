@@ -1,6 +1,9 @@
 import type { NextConfig } from 'next';
 
 const nextConfig: NextConfig = {
+  // Development only: lets phones on the home network load the app from `npm run dev`.
+  allowedDevOrigins: ['192.168.*.*', '10.*.*.*', '172.*.*.*', '*.local'],
+  devIndicators: false,
   headers: async () => [
     {
       source: '/:path*',

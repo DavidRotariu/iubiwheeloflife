@@ -38,11 +38,11 @@ function random(seed: number) {
 }
 
 /** Path for one slice with a torn outer edge. A score of 0 or null draws nothing. */
-export function slicePath(index: number, score: number | null): string {
+export function slicePath(index: number, score: number | null, seed = index + 1): string {
   if (!score) return '';
   const start = index * SLICE_DEG;
   const r = (Math.min(score, 10) / 10) * WHEEL.plate;
-  const rnd = random(index + 1);
+  const rnd = random(seed);
   const steps = 16;
   const pts: [number, number][] = [];
   for (let i = 0; i <= steps; i++) {

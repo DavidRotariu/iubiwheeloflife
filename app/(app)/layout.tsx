@@ -8,7 +8,7 @@ export default async function AppLayout({ children }: LayoutProps<'/'>) {
   return (
     <>
       <Nav user={user} />
-      <main className="mx-auto max-w-5xl px-5 pt-2 pb-[calc(env(safe-area-inset-bottom)+7rem)] md:pt-8 md:pb-24">{children}</main>
+      <main className="mx-auto max-w-5xl px-safe pt-2 pb-[calc(env(safe-area-inset-bottom)+7rem)] md:pt-8 md:pb-24">{children}</main>
     </>
   );
 }

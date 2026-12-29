@@ -8,5 +8,6 @@ export const keys = {
   checkins: (user: UserId) => `${prefix()}checkins:${user}`,
   goals: () => `${prefix()}goals`,
   loginIp: (hashedIp: string) => `${prefix()}rl:login:${hashedIp}`,
+  healthcheck: (id: string) => `${prefix()}healthcheck:${id}`,
   loginAll: () => `${prefix()}rl:login:all`,
 };

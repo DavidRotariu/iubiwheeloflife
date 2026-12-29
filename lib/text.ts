@@ -1,13 +1,13 @@
 import type { UserId } from './session';
-import { AREAS, type AreaId } from './wheel';
+import { ALL_AREAS, type FocusArea } from './areas';
 import { addWeeks, mondayOf } from './week';
 
 export const NAMES: Record<UserId, string> = { david: 'David', ioana: 'Ioana' };
 export const partnerOf = (user: UserId): UserId => (user === 'david' ? 'ioana' : 'david');
-export const areaLabel = (id: AreaId) => AREAS.find((a) => a.id === id)!.label;
+export const areaLabel = (id: FocusArea) => ALL_AREAS.find((a) => a.id === id)!.label;
 
 /** The question, split so that its key words can be highlighted. */
-export const QUESTIONS: Record<AreaId, [string, string]> = {
+export const QUESTIONS: Record<FocusArea, [string, string]> = {
   friends: ['How satisfied are you with', 'your friendships'],
   family: ['How satisfied are you with', 'your family relationships'],
   romantic: ['How satisfied are you with', 'our relationship'],
@@ -17,6 +17,7 @@ export const QUESTIONS: Record<AreaId, [string, string]> = {
   growth: ['How satisfied are you with', 'how much you are learning'],
   money: ['How satisfied are you with', 'your finances'],
   mission: ['How satisfied are you with', 'the meaning in your work'],
+  joy: ['How satisfied are you with', 'the joy in your life'],
 };
 
 export const OUTCOMES = { done: 'Done', partly: 'Partly', not_done: 'Not this time' } as const;

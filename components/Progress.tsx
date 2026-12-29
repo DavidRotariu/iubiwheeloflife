@@ -2,15 +2,15 @@
 
 import Link from 'next/link';
 import { useState } from 'react';
+import { ALL_AREAS, ratingOf, type FocusArea } from '@/lib/areas';
 import { GROUPS, groupAverage, observations, valuesFor, weeksIn, type Range } from '@/lib/insights';
 import type { AppData, CheckIn } from '@/lib/schema';
 import { areaLabel, NAMES, OUTCOMES, partnerOf, signed, weekName, weekRange, weekStart } from '@/lib/text';
 import { addWeeks } from '@/lib/week';
-import { AREAS, type AreaId } from '@/lib/wheel';
 import { Lines, type Series } from './Lines';
 import { Choice, Hi, Modal } from './ui';
 import { scoresOf } from './WeekView';
-import { Wheel } from './Wheel';
+import { JoySlice, Wheel, WheelAndJoy } from './Wheel';
 
 const RANGES = [[4, '4 weeks'], [12, '12 weeks'], ['all', 'All']] as const;
 const MARK = { work: 'square', relationships: 'circle', health: 'triangle' } as const;
@@ -40,7 +40,7 @@ export function Progress({ data, current }: { data: AppData; current: string }) 
 
 function Person({ checkIns, owner, mine, current }: { checkIns: CheckIn[]; owner: AppData['user']; mine: boolean; current: string }) {
   const [range, setRange] = useState<Range>(12);
-  const [area, setArea] = useState<AreaId | null>(null);
+  const [area, setArea] = useState<FocusArea | null>(null);
   const weeks = weeksIn(range, current, checkIns);
   const latest = checkIns.at(-1);
   const previous = checkIns.at(-2);
@@ -67,6 +67,7 @@ function Person({ checkIns, owner, mine, current }: { checkIns: CheckIn[]; owner
       label: g.label, color: `var(--line-${g.id})`, mark: MARK[g.id],
       values: valuesFor(weeks, checkIns, (c) => groupAverage(c, g.id)),
     })),
+    { label: 'Joy', color: 'var(--line-joy)', mark: 'down', values: valuesFor(weeks, checkIns, (c) => c.joy?.score ?? null) },
     { label: 'Feeling', color: 'var(--ink)', mark: 'diamond', values: valuesFor(weeks, checkIns, (c) => c.feeling.score) },
   ];
   const shownWeeks = weeks.filter((_, i) => trend[0].values[i] !== null);
@@ -82,7 +83,7 @@ function Person({ checkIns, owner, mine, current }: { checkIns: CheckIn[]; owner
 
       <section>
         <h2 className="sr-only">Trend</h2>
-        <Lines weeks={weeks} series={trend} height={290} labels summary={`Scores for Work, Relationships, Health and overall feeling. ${shownWeeks.length} check-ins in ${weeks.length} weeks. The table below has every number.`} />
+        <Lines weeks={weeks} series={trend} height={290} labels summary={`Scores for Work, Relationships, Health, Joy and overall feeling. ${shownWeeks.length} check-ins in ${weeks.length} weeks. The table below has every number.`} />
         <details className="mt-3">
           <summary className="btn-text">See the numbers</summary>
           <div className="mt-3 overflow-x-auto">
@@ -103,17 +104,17 @@ function Person({ checkIns, owner, mine, current }: { checkIns: CheckIn[]; owner
 
       <Section title="Area by area">
         <ul className="grid grid-cols-2 gap-x-6 gap-y-3 md:grid-cols-3 md:gap-x-10">
-          {AREAS.map((a) => {
-            const score = latest.areas[a.id].score;
-            const change = score - previous.areas[a.id].score;
+          {ALL_AREAS.map((a) => {
+            const score = ratingOf(latest, a.id)?.score;
+            const before = ratingOf(previous, a.id)?.score;
             return (
-              <li key={a.id}>
+              <li key={a.id} className={a.id === 'joy' ? 'col-start-1 mt-4 border-t border-rule pt-4' : ''}>
                 <button type="button" className="group block w-full py-2 text-left" onClick={() => setArea(a.id)}>
                   <span className="flex flex-wrap items-baseline justify-between gap-x-2">
                     <span className="serif text-lg underline decoration-transparent underline-offset-4 group-hover:decoration-ink">{a.label}</span>
-                    <span><b className="text-lg">{score}</b> <span className="text-muted">{signed(change)}</span></span>
+                    <span><b className="text-lg">{score ?? '–'}</b>{score && before ? <span className="text-muted"> {signed(score - before)}</span> : null}</span>
                   </span>
-                  <Lines small weeks={weeks} height={64} series={[{ label: a.label, color: `var(--${a.id})`, values: valuesFor(weeks, checkIns, (c) => c.areas[a.id].score) }]} summary={`${a.label} over time. Open for every score and note.`} />
+                  <Lines small weeks={weeks} height={64} series={[{ label: a.label, color: `var(--${a.id})`, values: valuesFor(weeks, checkIns, (c) => ratingOf(c, a.id)?.score ?? null) }]} summary={`${a.label} over time. Open for every score and note.`} />
                 </button>
               </li>
             );
@@ -134,18 +135,19 @@ function Person({ checkIns, owner, mine, current }: { checkIns: CheckIn[]; owner
   );
 }
 
-function AreaHistory({ area, checkIns, current }: { area: AreaId; checkIns: CheckIn[]; current: string }) {
+function AreaHistory({ area, checkIns, current }: { area: FocusArea; checkIns: CheckIn[]; current: string }) {
   const weeks = weeksIn('all', current, checkIns);
   return (
     <>
-      <Lines weeks={weeks} height={180} summary={`${areaLabel(area)} since the first check-in`} series={[{ label: areaLabel(area), color: `var(--${area})`, values: valuesFor(weeks, checkIns, (c) => c.areas[area].score) }]} />
+      <Lines weeks={weeks} height={180} summary={`${areaLabel(area)} since the first check-in`} series={[{ label: areaLabel(area), color: `var(--${area})`, values: valuesFor(weeks, checkIns, (c) => ratingOf(c, area)?.score ?? null) }]} />
       <ul className="mt-4">
         {checkIns.toReversed().map((c) => (
           <li key={c.weekId} className="flex gap-4 border-t border-rule py-3">
-            <b className="w-6 shrink-0 text-lg">{c.areas[area].score}</b>
+            <b className="w-6 shrink-0 text-lg">{ratingOf(c, area)?.score ?? '–'}</b>
             <div className="min-w-0">
               <p className="text-muted">{weekRange(c.weekId)}</p>
-              {c.areas[area].note && <p className="whitespace-pre-line wrap-anywhere">{c.areas[area].note}</p>}
+              {ratingOf(c, area)?.note && <p className="whitespace-pre-line wrap-anywhere">{ratingOf(c, area)!.note}</p>}
+              {!ratingOf(c, area) && <p>No Joy score that week</p>}
             </div>
           </li>
         ))}
@@ -160,7 +162,10 @@ function Compare({ checkIns }: { checkIns: CheckIn[] }) {
   const find = (id: string) => checkIns.find((c) => c.weekId === id) ?? checkIns.at(-1)!;
   const [from, to] = [find(one), find(two)].sort((a, b) => (a.weekId < b.weekId ? -1 : 1));
   const all = [
-    ...AREAS.map((a) => ({ label: a.label as string, from: from.areas[a.id].score, to: to.areas[a.id].score })),
+    ...ALL_AREAS.flatMap((a) => {
+      const [x, y] = [ratingOf(from, a.id), ratingOf(to, a.id)];
+      return x && y ? [{ label: a.label, from: x.score, to: y.score }] : [];
+    }),
     { label: 'Overall feeling', from: from.feeling.score, to: to.feeling.score },
   ];
   const changed = all.filter((c) => c.from !== c.to).sort((a, b) => Math.abs(b.to - b.from) - Math.abs(a.to - a.from));
@@ -180,9 +185,14 @@ function Compare({ checkIns }: { checkIns: CheckIn[] }) {
         {select('Another week', two, setTwo)}
       </div>
       <div className="mt-6 flex flex-col gap-6 md:flex-row md:items-center md:gap-14">
-        <figure className="mx-auto w-full max-w-[26rem] shrink-0">
-          <Wheel scores={scoresOf(to)} outline={scoresOf(from)} name={weekRange(to.weekId)} />
-          <figcaption className="mt-2 text-center text-muted">Filled: {weekRange(to.weekId)}<br />Dashed: {weekRange(from.weekId)}</figcaption>
+        <figure className="mx-auto w-full shrink-0 md:w-[56%]">
+          <WheelAndJoy
+            scores={scoresOf(to)} outline={scoresOf(from)} name={weekRange(to.weekId)} width="26rem"
+            joy={from.joy || to.joy ? { score: to.joy?.score ?? null, outline: from.joy?.score ?? null } : undefined}
+          />
+          <figcaption className="mt-2 text-center text-muted">Filled: {weekRange(to.weekId)}<br />Dashed: {weekRange(from.weekId)}
+            {[from, to].filter((c, i, both) => !c.joy && both.indexOf(c) === i).map((c) => <span key={c.weekId} className="block">{weekRange(c.weekId)}: No Joy score that week</span>)}
+          </figcaption>
         </figure>
         <div className="flex-1">
           {changed.length === 0 && <p>Every score is the same in both weeks.</p>}
@@ -208,15 +218,15 @@ function Efforts({ checkIns }: { checkIns: CheckIn[] }) {
       {efforts.length === 0 && <p>No efforts chosen yet. You can pick one or two at the end of a check-in.</p>}
       <ul className="max-w-3xl">
         {efforts.map(({ f, week, next }) => {
-          const before = week.areas[f.area].score;
-          const after = next?.areas[f.area].score;
+          const before = ratingOf(week, f.area)?.score;
+          const after = next && ratingOf(next, f.area)?.score;
           return (
             <li key={f.id} className="border-b border-rule py-3 first:pt-0">
               <p className="font-medium wrap-anywhere">{f.action}</p>
               <p className="text-muted">{weekRange(week.weekId)} · {f.outcome ? OUTCOMES[f.outcome] : 'Not looked back on yet'}</p>
               {f.outcomeNote && <p className="whitespace-pre-line wrap-anywhere">{f.outcomeNote}</p>}
               <p className="text-muted">
-                {areaLabel(f.area)} was {before}{after === undefined ? ' then' : after === before ? ', and the same at the next check-in' : `, and ${after} at the next check-in`}.
+                {areaLabel(f.area)} was {before ?? 'not scored'}{after === undefined ? ' then' : after === before ? ', and the same at the next check-in' : `, and ${after} at the next check-in`}.
               </p>
             </li>
           );
@@ -245,12 +255,15 @@ function AllWeeks({ checkIns, owner, mine, current }: { checkIns: CheckIn[]; own
             <li key={week} className="border-b border-rule">
               {checkIn ? (
                 <Link href={`/week/${owner}/${week}`} className="flex items-center gap-4 py-2.5 hover:underline">
-                  <Wheel mini scores={scoresOf(checkIn)} name="Wheel" className="w-16 shrink-0" />
+                  <span className="flex shrink-0 items-center gap-1.5">
+                    <Wheel mini scores={scoresOf(checkIn)} name="Wheel" className="w-16" />
+                    <span className="mini-joy">{checkIn.joy && <JoySlice mini score={checkIn.joy.score} />}</span>
+                  </span>
                   {text(`Feeling ${checkIn.feeling.score} of 10`)}
                 </Link>
               ) : (
                 <div className="flex items-center gap-4 py-2.5">
-                  <Wheel mini scores={{}} name="Wheel" className="w-16 shrink-0 opacity-60" />
+                  <Wheel mini scores={{}} name="Wheel" className="w-16 shrink-0 opacity-60 mr-[1.8rem]" />
                   {text('No check-in')}
                   {mine && <Link href={`/check-in/${week}`} className="btn-text" aria-label={`Fill in ${weekRange(week)}`}>Fill in</Link>}
                 </div>

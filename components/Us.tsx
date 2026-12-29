@@ -1,16 +1,16 @@
 'use client';
 
 import { useState } from 'react';
+import { ratingOf, type FocusArea } from '@/lib/areas';
 import { compareCouple } from '@/lib/insights';
 import type { AppData } from '@/lib/schema';
 import type { UserId } from '@/lib/session';
 import { areaLabel, NAMES, partnerOf, weekName, weekRange } from '@/lib/text';
 import { addWeeks } from '@/lib/week';
-import type { AreaId } from '@/lib/wheel';
 import { Goals } from './Goals';
 import { Hi } from './ui';
 import { scoresOf } from './WeekView';
-import { Wheel } from './Wheel';
+import { WheelAndJoy } from './Wheel';
 
 export function Us({ data, current }: { data: AppData; current: string }) {
   const people: UserId[] = [data.user, partnerOf(data.user)];
@@ -23,7 +23,7 @@ export function Us({ data, current }: { data: AppData; current: string }) {
       <svg viewBox="0 0 24 24" className="size-6" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={path} /></svg>
     </button>
   );
-  const row = (area: AreaId) => (
+  const row = (area: FocusArea) => (
     <li key={area} className="border-b border-rule py-4 first:pt-0">
       <h3 className="mb-2 flex items-center gap-2.5 text-lg">
         <span className="size-3.5 rounded-full" style={{ background: `var(--${area})` }} aria-hidden="true" />{areaLabel(area)}
@@ -31,8 +31,8 @@ export function Us({ data, current }: { data: AppData; current: string }) {
       <dl className="grid gap-3 sm:grid-cols-2 sm:gap-8">
         {[mine!, theirs!].map((c, i) => (
           <div key={people[i]} className="min-w-0">
-            <dt className="font-semibold">{NAMES[people[i]]}, {c.areas[area].score}</dt>
-            <dd className="whitespace-pre-line wrap-anywhere">{c.areas[area].note || <span className="text-muted">No note</span>}</dd>
+            <dt className="font-semibold">{NAMES[people[i]]}, {ratingOf(c, area)?.score}</dt>
+            <dd className="whitespace-pre-line wrap-anywhere">{ratingOf(c, area)?.note || <span className="text-muted">No note</span>}</dd>
           </div>
         ))}
       </dl>
@@ -58,9 +58,10 @@ export function Us({ data, current }: { data: AppData; current: string }) {
           const checkIn = [mine, theirs][i];
           return (
             <section key={person} className="text-center">
-              <Wheel key={week} grow scores={checkIn ? scoresOf(checkIn) : {}} name={NAMES[person]} className="mx-auto w-full max-w-[27rem]" />
+              <WheelAndJoy key={week} grow scores={checkIn ? scoresOf(checkIn) : {}} joy={{ score: checkIn?.joy?.score ?? null }} arrive="joy-lands" name={NAMES[person]} width="27rem" />
               <h2 className="mt-3 text-2xl">{NAMES[person]}</h2>
               <p>{checkIn ? `Overall feeling ${checkIn.feeling.score} of 10` : person === data.user ? 'You haven’t checked in yet' : `${NAMES[person]} hasn’t checked in yet`}</p>
+              {checkIn && !checkIn.joy && <p className="text-muted">No Joy score that week</p>}
               {checkIn?.feeling.note && <p className="mx-auto mt-1 max-w-prose whitespace-pre-line wrap-anywhere text-muted">{checkIn.feeling.note}</p>}
             </section>
           );
@@ -78,7 +79,7 @@ export function Us({ data, current }: { data: AppData; current: string }) {
                 <li key={area} className="flex items-center gap-2.5 py-1.5">
                   <span className="size-3.5 rounded-full" style={{ background: `var(--${area})` }} aria-hidden="true" />
                   <span className="font-medium">{areaLabel(area)}</span>
-                  <span className="text-muted">{mine!.areas[area].score} and {theirs!.areas[area].score}</span>
+                  <span className="text-muted">{ratingOf(mine!, area)?.score} and {ratingOf(theirs!, area)?.score}</span>
                 </li>
               ))}
             </ul>

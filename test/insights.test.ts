@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { compareCouple, groupAverage, observations, valuesFor, weeksIn } from '../lib/insights';
+import { compareCouple, groupAverage, GROUPS, observations, valuesFor, weeksIn } from '../lib/insights';
 import { limited } from '../lib/rate-limit';
 import type { CheckIn } from '../lib/schema';
 import { AREAS, type AreaId } from '../lib/wheel';
 
-const at = (weekId: string, scores: Partial<Record<AreaId, number>> = {}, base = 6): CheckIn => ({
+const at = (weekId: string, scores: Partial<Record<AreaId, number>> = {}, base = 6, joy: number | null = null): CheckIn => ({
+  joy: joy === null ? null : { score: joy, note: '' },
   weekId, feeling: { score: 6, note: '' }, focus: [], createdAt: '', updatedAt: '',
   areas: Object.fromEntries(AREAS.map((a) => [a.id, { score: scores[a.id] ?? base, note: '' }])) as CheckIn['areas'],
 });
@@ -46,6 +47,27 @@ describe('observations', () => {
     expect(observations([], weeks, 'your')).toEqual([]);
     const busy = { friends: 9, family: 9, romantic: 3, heart: 9, mind: 9, body: 3, growth: 9, money: 9, mission: 3 };
     expect(observations(weeks.map((w) => at(w, busy)), weeks, 'your')).toHaveLength(3);
+  });
+});
+
+describe('Joy', () => {
+  const joys = (...scores: (number | null)[]) => scores.map((s, i) => at(weeks[i], {}, 6, s));
+  it('never changes a group average', () => {
+    for (const g of GROUPS) expect(groupAverage(at('2026-W53', {}, 6, 1), g.id)).toBe(groupAverage(at('2026-W53'), g.id));
+    expect(observations([at('2026-W53', {}, 7, 2)], weeks, 'your')).toEqual([]);
+  });
+  it('is observed from its own first score, never from a missing one', () => {
+    expect(observations(joys(null, 5, 6, 7), weeks, 'your')).toEqual(['Joy has gone up from 5 to 7 across these weeks.']);
+    expect(observations(joys(null, null, null, 9), weeks, 'your')).toEqual([]);
+    expect(observations(joys(9, 4, 4, 4), weeks, 'your')).toContain('Joy has been at 4 or lower for your last three check-ins.');
+    expect(observations(joys(4, null, 4, 4), weeks, 'your')).toEqual([]);
+  });
+  it('follows the Us rules and is left out when one score is missing', () => {
+    const us = (x: number | null, y: number | null) => compareCouple(at('2026-W53', {}, 6, x), at('2026-W53', {}, 6, y));
+    expect(us(8, 7)).toEqual({ close: ['joy'], talk: [] });
+    expect(us(8, 5)).toEqual({ close: [], talk: ['joy'] });
+    expect(us(null, 3)).toEqual({ close: [], talk: [] });
+    expect(us(null, null)).toEqual({ close: [], talk: [] });
   });
 });
 

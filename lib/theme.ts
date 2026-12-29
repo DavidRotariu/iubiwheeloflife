@@ -12,7 +12,8 @@ export const THEME_SCRIPT = `(() => {
     try { choice = localStorage.getItem('${THEME_KEY}'); } catch {}
     const on = choice === 'dark' || (choice !== 'light' && dark.matches);
     document.documentElement.dataset.theme = on ? 'dark' : 'light';
-    meta.content = on ? '#1b1816' : '#faf8f6';
+    // Also as the page's own background, so that nothing white shows before the styles arrive.
+    meta.content = document.documentElement.style.backgroundColor = on ? '#1b1816' : '#faf8f6';
   };
   apply();
   dark.addEventListener('change', apply);

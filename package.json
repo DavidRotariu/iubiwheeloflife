@@ -8,8 +8,11 @@
     "start": "next start",
     "lint": "eslint",
     "typecheck": "next typegen && tsc --noEmit",
-    "test": "vitest run",
-    "seed": "node --env-file=.env.local scripts/seed.ts"
+    "test": "vitest run test",
+    "seed": "node --env-file=.env.local scripts/seed.ts",
+    "check:redis": "node --env-file=.env.local scripts/check-redis.ts",
+    "test:e2e": "playwright test",
+    "screenshots": "playwright test"
   },
   "dependencies": {
     "@upstash/redis": "^1.41.1",
@@ -19,6 +22,8 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
+    "@playwright/test": "^1.66.1",
     "@tailwindcss/turbopack": "4.3.3",
     "@types/node": "^24.19.5",
     "@types/react": "^19",

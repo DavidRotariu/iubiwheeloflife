@@ -3,6 +3,7 @@ import { Redis } from '@upstash/redis';
 import { DEV_PREFIX, keys, prefix } from '../lib/keys.ts';
 import type { CheckIn, SharedGoal } from '../lib/schema.ts';
 import type { UserId } from '../lib/session.ts';
+import type { FocusArea } from '../lib/areas.ts';
 import { addWeeks, weekIdOf } from '../lib/week.ts';
 import { AREAS, type AreaId } from '../lib/wheel.ts';
 
@@ -18,26 +19,26 @@ if (!url || !token) {
 const redis = new Redis({ url, token });
 
 /** First and last score per area, in the order of the wheel. The weeks in between move from one to the other. */
-const PEOPLE: Record<UserId, { from: number[]; to: number[]; missed: number[]; notes: Partial<Record<AreaId, string>> }> = {
+const PEOPLE: Record<UserId, { from: number[]; to: number[]; missed: number[]; joy: number; notes: Partial<Record<AreaId, string>> }> = {
   david: {
-    from: [6, 8, 7, 6, 5, 4, 6, 6, 7], to: [4, 8, 8, 8, 7, 5, 5, 7, 8], missed: [3, 8],
+    from: [6, 8, 7, 6, 5, 4, 6, 6, 7], to: [4, 8, 8, 8, 7, 5, 5, 7, 8], missed: [3, 8], joy: 7,
     notes: { friends: 'N-am mai ieșit cu băieții de mult.', body: 'Sala doar o dată, dar am dormit mai bine.', mission: 'The new project finally makes sense.' },
   },
   ioana: {
-    from: [7, 6, 7, 5, 6, 6, 8, 5, 6], to: [8, 7, 9, 7, 4, 8, 8, 5, 4], missed: [5, 6],
+    from: [7, 6, 7, 5, 6, 6, 8, 5, 6], to: [8, 7, 9, 7, 4, 8, 8, 5, 4], missed: [5, 6], joy: 4,
     notes: { mind: 'Prea multe lucruri deodată, greu să mă concentrez.', romantic: 'Our Friday evening was lovely.', mission: 'Încă nu știu ce vreau de la job.' },
   },
 };
-const ACTIONS: [AreaId, string][] = [
+const ACTIONS: [FocusArea, string][] = [
   ['friends', 'Call Andrei on Wednesday'], ['body', 'Walk 30 minutes on Tuesday and Thursday'],
-  ['mind', 'One hour without my phone each evening'], ['money', 'Look through this month’s spending'],
+  ['joy', 'Play tennis on Saturday, just for fun'], ['mind', 'One hour without my phone each evening'], ['money', 'Look through this month’s spending'],
 ];
 const OUTCOMES = ['done', 'partly', 'not_done', 'done'] as const;
 const WEEKS = 12;
 const current = weekIdOf();
 
 for (const user of ['david', 'ioana'] as const) {
-  const { from, to, missed, notes } = PEOPLE[user];
+  const { from, to, missed, joy, notes } = PEOPLE[user];
   const entries: Record<string, CheckIn> = {};
   for (let i = 0; i < WEEKS; i++) {
     if (missed.includes(i)) continue;
@@ -53,6 +54,8 @@ for (const user of ['david', 'ioana'] as const) {
       areas: Object.fromEntries(
         AREAS.map((a, n) => [a.id, { score: score(n), note: latest || i % 4 === n % 4 ? (notes[a.id] ?? '') : '' }]),
       ) as CheckIn['areas'],
+      // The first weeks are from before Joy was added.
+      joy: i < 4 ? null : { score: Math.max(1, Math.min(10, joy + ((i * 5) % 4) - 1)), note: latest ? 'Am râs mult sâmbătă seara.' : '' },
       focus: i % 3 === 2 && !latest ? [] : [{ id: crypto.randomUUID(), area, action, outcome: latest ? null : OUTCOMES[i % 4], outcomeNote: '' }],
       createdAt: at,
       updatedAt: at,
