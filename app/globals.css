@@ -1,0 +1,245 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where([data-theme=dark], [data-theme=dark] *));
+
+:root {
+  color-scheme: light;
+  --bg: #faf8f6;
+  --swoosh: #ece5e2;
+  --rim: #f8e7c4;
+  --plate: #f2dcb8;
+  --ink: #1c1a18;
+  --muted: #645b54;
+  --rule: #d9cfc9;
+  --paper: #fffdfa;
+  --accent: #ff9864;
+  --line: #fffdf8;
+  --tear: rgb(255 255 255 / 0.22);
+
+  --friends: #efb51b;
+  --family: #de9a23;
+  --romantic: #fecd50;
+  --heart: #f97578;
+  --mind: #de585c;
+  --body: #f89ca0;
+  --growth: #128da9;
+  --money: #1a7489;
+  --mission: #0ec3eb;
+
+  --relationships: #fec734;
+  --health: #fd898b;
+  --work: #30a8c4;
+
+  /* The group colours, deepened so that thin lines stay visible on the page. */
+  --line-relationships: #b87c00;
+  --line-health: #d9484f;
+  --line-work: #167f99;
+}
+
+[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #1b1816;
+  --swoosh: #26211e;
+  --rim: #4a3f31;
+  --plate: #3a3128;
+  --ink: #f6efe6;
+  --muted: #b9ada1;
+  --rule: #453c36;
+  --paper: #2b2521;
+  --line: #efe4d4;
+  --tear: rgb(255 244 224 / 0.3);
+
+  --friends: #dda71a;
+  --family: #cb8c20;
+  --romantic: #ebbd4a;
+  --heart: #e56b6e;
+  --mind: #cb5054;
+  --body: #e48f93;
+  --growth: #1489a4;
+  --money: #1a7489; /* already the darkest slice, so it is not dimmed */
+  --mission: #0db2d7;
+
+  --line-relationships: var(--relationships);
+  --line-health: var(--health);
+  --line-work: var(--work);
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-swoosh: var(--swoosh);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-rule: var(--rule);
+  --color-paper: var(--paper);
+  --color-accent: var(--accent);
+  --font-serif: var(--font-fraunces);
+  --font-hand: var(--font-caveat);
+  --font-sans: var(--font-figtree);
+}
+
+@layer base {
+  html {
+    background: var(--bg);
+    -webkit-text-size-adjust: 100%;
+  }
+  body {
+    color: var(--ink);
+    font-family: var(--font-sans);
+    font-size: 1.0625rem;
+    line-height: 1.55;
+    -webkit-tap-highlight-color: transparent;
+  }
+  h1, h2, h3, .serif {
+    font-family: var(--font-serif);
+    font-weight: 600;
+    font-variation-settings: "SOFT" 100, "WONK" 0;
+    line-height: 1.15;
+    text-wrap: balance;
+  }
+  button, select, summary, label:has(input) {
+    cursor: pointer;
+  }
+  :focus-visible {
+    outline: 3px solid var(--ink);
+    outline-offset: 3px;
+  }
+}
+
+/* The wheel */
+.wheel-label {
+  font: 600 31px var(--font-serif);
+  font-variation-settings: "SOFT" 100, "WONK" 0;
+  fill: var(--ink);
+  transition: opacity 0.25s;
+}
+.wheel-score {
+  font: 700 50px var(--font-hand);
+  fill: var(--ink);
+}
+.wheel [role="slider"]:focus {
+  outline: none;
+}
+.wheel [role="slider"]:focus-visible .focus-ring {
+  stroke: var(--ink);
+}
+/* One static texture. It is its own layer, so dragging never repaints it. */
+.wheel-grain {
+  position: absolute;
+  inset: 13.5%;
+  border-radius: 50%;
+  background: url("/grain.png") 0 0 / 180px;
+  pointer-events: none;
+  will-change: transform;
+}
+
+/* Controls */
+@layer components {
+  .btn {
+    display: inline-flex;
+    min-height: 3rem;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    border-radius: 999px;
+    padding: 0.5rem 1.6rem;
+    font-weight: 600;
+    background: var(--ink);
+    color: var(--bg);
+    transition: opacity 0.2s, background-color 0.2s;
+  }
+  .btn:hover { opacity: 0.85; }
+  .btn:disabled { opacity: 0.55; cursor: default; }
+  .btn-quiet {
+    background: transparent;
+    color: var(--ink);
+    box-shadow: inset 0 0 0 1.5px color-mix(in oklab, var(--ink) 45%, transparent);
+  }
+  .btn-text {
+    display: inline-flex;
+    min-width: 2.75rem;
+    min-height: 2.75rem;
+    align-items: center;
+    font-weight: 600;
+    text-decoration: underline;
+    text-decoration-color: color-mix(in oklab, var(--ink) 35%, transparent);
+    text-underline-offset: 0.3em;
+  }
+  .btn-text:hover { text-decoration-color: var(--ink); }
+  .field {
+    display: block;
+    width: 100%;
+    min-height: 3rem;
+    border-radius: 0.9rem;
+    border: 1.5px solid color-mix(in oklab, var(--ink) 50%, transparent);
+    background: var(--paper);
+    padding: 0.65rem 0.95rem;
+    font-size: 1.0625rem;
+  }
+  .field::placeholder { color: var(--muted); opacity: 1; }
+  .pill {
+    display: flex;
+    min-height: 2.75rem;
+    align-items: center;
+    justify-content: center;
+    border-radius: 999px;
+    padding: 0.35rem 1.1rem;
+    font-weight: 600;
+    box-shadow: inset 0 0 0 1.5px color-mix(in oklab, var(--ink) 30%, transparent);
+    transition: background-color 0.2s, color 0.2s;
+  }
+  :checked + .pill {
+    background: var(--ink);
+    color: var(--bg);
+  }
+  :focus-visible + .pill, :focus-visible + .score {
+    outline: 3px solid var(--ink);
+    outline-offset: 3px;
+  }
+  .score {
+    display: grid;
+    min-height: 3.1rem;
+    place-items: center;
+    border-radius: 0.9rem;
+    background: var(--paper);
+    font-size: 1.25rem;
+    font-weight: 700;
+    box-shadow: inset 0 0 0 1.5px color-mix(in oklab, var(--ink) 22%, transparent);
+    transition: background-color 0.2s;
+  }
+  .score:hover { box-shadow: inset 0 0 0 1.5px var(--ink); }
+  :checked + .score {
+    background: var(--tone);
+    color: var(--on-tone, #1c1a18);
+    box-shadow: inset 0 0 0 3px var(--ink);
+  }
+  .sheet {
+    margin: auto auto 0;
+    width: 100%;
+    max-width: 34rem;
+    max-height: 92dvh;
+    overscroll-behavior: contain;
+    border-radius: 1.75rem 1.75rem 0 0;
+    background: var(--bg);
+    color: var(--ink);
+    padding: 1.5rem 1.25rem max(1.5rem, env(safe-area-inset-bottom));
+  }
+  .sheet::backdrop { background: rgb(28 20 12 / 0.45); }
+  @media (min-width: 640px) {
+    .sheet { margin: auto; border-radius: 1.75rem; padding: 2rem; }
+  }
+  .menu {
+    inset: calc(env(safe-area-inset-top) + 4.25rem) max(1rem, env(safe-area-inset-right)) auto auto;
+    margin: 0;
+    width: 15rem;
+    border-radius: 1.25rem;
+    background: var(--paper);
+    color: var(--ink);
+    padding: 1rem;
+    box-shadow: 0 12px 36px rgb(40 25 10 / 0.22);
+  }
+}
+html:has(dialog[open]) { overflow: hidden; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, ::before, ::after { transition-duration: 0s !important; animation-duration: 0s !important; }
+}
